@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/neon-http/migrator";
 import { getDb, isDatabaseConfigured } from "./index";
 import {
   chatMessages,
@@ -166,6 +167,27 @@ async function ensureDbSeeded(): Promise<void> {
   if (!dbSeedPromise) {
     dbSeedPromise = (async () => {
       const db = getDb();
+
+      // Auto-apply Drizzle migrations on a fresh Neon database if tables do not exist yet
+      const tableCheck = await db.execute(
+        sql`SELECT to_regclass('public.games') AS reg`
+      );
+      const regValue = (tableCheck.rows?.[0] as { reg?: string | null } | undefined)?.reg;
+      if (!regValue) {
+        const migrationsFolder = path.join(process.cwd(), "drizzle");
+        if (fs.existsSync(migrationsFolder)) {
+          try {
+            await migrate(db, { migrationsFolder });
+          } catch (migErr) {
+            const msg = migErr instanceof Error ? migErr.message : String(migErr);
+            // Ignore race if a concurrent cold start already created tables
+            if (!msg.toLowerCase().includes("already exists")) {
+              throw migErr;
+            }
+          }
+        }
+      }
+
       const existingGames = await db.select().from(games);
       if (existingGames.length === 0) {
         await db.insert(games).values(
@@ -323,7 +345,8 @@ export async function savePlayerProfile(
 
   await ensureDbSeeded();
   const db = getDb();
-  let targetId = existingPlayerId ?? null;
+  let targetId =
+    existingPlayerId && isValidUuid(existingPlayerId) ? existingPlayerId : null;
 
   if (targetId) {
     const [existing] = await db.select({ id: players.id }).from(players).where(eq(players.id, targetId));
@@ -442,6 +465,7 @@ export async function getLessonById(lessonId: string): Promise<LessonRecord | nu
 }
 
 export async function getActiveLearningPlan(playerId: string): Promise<LearningPlanRecord | null> {
+  if (!isValidUuid(playerId)) return null;
   if (!isDatabaseConfigured()) {
     const store = readLocalStore();
     const plans = store.learningPlans
@@ -573,6 +597,7 @@ export async function toggleRoadmapDay(
 }
 
 export async function getQuests(playerId: string): Promise<QuestRecord[]> {
+  if (!isValidUuid(playerId)) return [];
   const allGames = await listGames();
   const gameMap = new Map(allGames.map((g) => [g.id, g.name]));
 
@@ -743,6 +768,7 @@ export async function updateQuestStatus(
 }
 
 export async function getPlayerProgress(playerId: string): Promise<PlayerProgressRecord[]> {
+  if (!isValidUuid(playerId)) return [];
   if (!isDatabaseConfigured()) {
     return readLocalStore().playerProgress.filter((p) => p.playerId === playerId);
   }
@@ -767,6 +793,7 @@ export async function markLessonProgress(
   lessonId: string,
   completed: boolean
 ): Promise<PlayerProgressRecord[]> {
+  if (!isValidUuid(playerId) || !isValidUuid(lessonId)) return [];
   if (!isDatabaseConfigured()) {
     const store = readLocalStore();
     store.playerProgress = store.playerProgress.filter(
@@ -888,6 +915,7 @@ export async function saveQuizAttempt(input: {
 }
 
 export async function getQuizAttempts(playerId: string): Promise<QuizAttemptRecord[]> {
+  if (!isValidUuid(playerId)) return [];
   const allGames = await listGames();
   const gameMap = new Map(allGames.map((g) => [g.id, g.name]));
 
@@ -920,6 +948,7 @@ export async function getQuizAttempts(playerId: string): Promise<QuizAttemptReco
 }
 
 export async function getChatSessions(playerId: string): Promise<ChatSessionRecord[]> {
+  if (!isValidUuid(playerId)) return [];
   if (!isDatabaseConfigured()) {
     return readLocalStore()
       .chatSessions.filter((s) => s.playerId === playerId)
@@ -979,6 +1008,7 @@ export async function createChatSession(
 }
 
 export async function getChatMessages(sessionId: string): Promise<ChatMessageRecord[]> {
+  if (!isValidUuid(sessionId)) return [];
   if (!isDatabaseConfigured()) {
     return readLocalStore()
       .chatMessages.filter((m) => m.sessionId === sessionId)
@@ -1046,6 +1076,7 @@ export async function appendChatMessage(
 }
 
 export async function getResearchSources(playerId: string): Promise<ResearchSourceRecord[]> {
+  if (!isValidUuid(playerId)) return [];
   if (!isDatabaseConfigured()) {
     return readLocalStore()
       .researchSources.filter((r) => r.playerId === playerId)
@@ -1121,6 +1152,7 @@ export async function saveResearchSources(
 }
 
 export async function resetPlayerDemoData(playerId: string): Promise<void> {
+  if (!isValidUuid(playerId)) return;
   if (!isDatabaseConfigured()) {
     const store = readLocalStore();
     const sessionIds = new Set(

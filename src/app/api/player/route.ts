@@ -52,7 +52,17 @@ export async function POST(request: Request) {
       storageMode: getStorageMode(),
     });
   } catch (err) {
-    console.error("POST /api/player failed:", err);
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : undefined;
+    console.error("POST /api/player failed:", code ?? "unknown_error");
+    if (code === "42P01") {
+      return NextResponse.json(
+        { error: "Database tables are not initialized yet. Please retry in a moment." },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
       { error: "Unable to save player profile." },
       { status: 500 }
