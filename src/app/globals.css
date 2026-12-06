@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --xplo-bg: #0b0d14;
+  --xplo-surface: #121622;
+  --xplo-surface-elevated: #171c2b;
+  --xplo-border: rgba(255, 255, 255, 0.08);
+  --xplo-border-hover: rgba(139, 92, 246, 0.4);
+  --xplo-purple: #8b5cf6;
+  --xplo-purple-strong: #7c3aed;
+  --xplo-cyan: #22d3ee;
+  --xplo-text: #f8fafc;
+  --xplo-muted: #94a3b8;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--xplo-bg);
+    color: var(--xplo-text);
+    font-feature-settings: "rlig" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--xplo-cyan);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes xplo-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.xplo-float {
+  animation: xplo-float 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xplo-float {
+    animation: none;
+  }
+}
+
+.xplo-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(139, 92, 246, 0.14), transparent 36%),
+    radial-gradient(circle at 82% 20%, rgba(34, 211, 238, 0.09), transparent 32%);
+}
